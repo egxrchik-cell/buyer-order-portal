@@ -69,7 +69,7 @@ export default function App() {
         <ItemsSection order={order} filters={filters} onFilters={setFilters} />
         {!wide && details}
       </main>
-      <footer className="shell flex flex-wrap items-center justify-between gap-2 pb-6 text-xs leading-5 text-slate-500">
+      <footer className="shell flex flex-wrap items-center justify-between gap-2 pb-6 text-xs leading-5 text-slate-600">
         <p>Учебный прототип кабинета покупателя · Все реквизиты и счёт <span className="font-mono">{order.invoice.number}</span> вымышленные и не предназначены для реальных платежей</p>
         <button onClick={showGuide} className="py-1 font-medium text-blue-700 hover:underline">Модель статусов</button>
       </footer>

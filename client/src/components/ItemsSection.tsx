@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ChevronDown, Download, History, List, Search, SearchX, X } from 'lucide-react';
 import { buildPositionsCsv, type ItemStatus, type OrderResponse } from '@buyer-portal/shared';
 import { Positions } from './Positions';
@@ -55,6 +56,7 @@ function OrderHistory({ events }: Pick<OrderResponse, 'events'>) {
 
 export function ItemsSection({ order, filters, onFilters }: Props) {
   const { totals, items, shippingGroups } = order;
+  const search = useRef<HTMLInputElement>(null);
   const tabs = [
     { id: 'all', label: 'Все', count: totals.totalCount },
     { id: 'matched', label: 'Подобраны', count: totals.matchedCount },
@@ -99,12 +101,15 @@ export function ItemsSection({ order, filters, onFilters }: Props) {
             </div>
             <div className="relative min-w-0 grow sm:min-w-56 sm:max-w-72">
               <Search size={16} className="pointer-events-none absolute top-3 left-3 text-slate-500" />
-              <input type="search" value={filters.query} onChange={event => onFilters({ ...filters, query: event.target.value })}
+              <input ref={search} type="search" value={filters.query} onChange={event => onFilters({ ...filters, query: event.target.value })}
                 aria-label="Поиск по названию или артикулу" placeholder="Название или артикул"
                 className="h-10 w-full rounded-lg border border-slate-200 pr-10 pl-9 text-base placeholder:text-slate-500 sm:text-[13px]" />
               {filters.query && (
                 <button className="icon-button absolute top-1 right-1" aria-label="Очистить поиск"
-                  onClick={() => onFilters({ ...filters, query: '' })}><X size={15} /></button>
+                  onClick={() => {
+                    onFilters({ ...filters, query: '' });
+                    search.current?.focus();
+                  }}><X size={15} /></button>
               )}
             </div>
           </div>

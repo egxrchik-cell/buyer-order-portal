@@ -28,7 +28,7 @@ function pendingNote(item: OrderItem) {
 
 function Prices({ item, total = false }: { item: OrderItem; total?: boolean }) {
   if (item.status === 'pending') {
-    return <span className="text-xs leading-4 font-medium text-amber-800/80">{total ? 'Не в итоге' : 'После подбора'}</span>;
+    return <span className="text-xs leading-4 font-medium text-amber-800">{total ? 'Не в итоге' : 'После подбора'}</span>;
   }
   return (
     <span className={`whitespace-nowrap ${total ? 'font-semibold' : ''}`}>
@@ -146,7 +146,7 @@ export function Positions({ items, totals }: { items: OrderItem[]; totals: Order
                   {item.shippingEta ? (
                     <>
                       <span className="block">{item.shippingEta.replace(' после оплаты', '').replace(/(\d)-(\d)/, '$1–$2').replace('рабочих', 'раб.')}</span>
-                      <span className="text-xs text-slate-500">после оплаты</span>
+                      {item.shippingEta.endsWith(' после оплаты') && <span className="text-xs text-slate-500">после оплаты</span>}
                     </>
                   ) : <span className="text-amber-800">Уточняется</span>}
                 </td>

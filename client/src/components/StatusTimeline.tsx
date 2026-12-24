@@ -37,7 +37,11 @@ function Steps({ current }: { current: number }) {
 
 function paymentNote(order: OrderResponse) {
   const { paymentStatus, processingStatus, totals } = order;
-  if (paymentStatus === 'not_invoiced') return 'Подбор идёт независимо от оплаты. ' + order.paymentMeta.description;
+  if (paymentStatus === 'not_invoiced') {
+    return processingStatus === 'ready'
+      ? 'Все цены подтверждены. Готовим итоговый счёт.'
+      : 'Подбор идёт независимо от оплаты. ' + order.paymentMeta.description;
+  }
   if (processingStatus === 'partial_offer') {
     return paymentStatus === 'partially_paid'
       ? 'Оплата за подобранные товары получена. Подбор продолжается, на оставшуюся позицию придёт отдельный счёт.'

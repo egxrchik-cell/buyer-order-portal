@@ -1,8 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { BASE_ORDER, SCENARIOS, type DemoScenarioId } from '@buyer-portal/shared';
+import { BASE_ORDER, SCENARIOS, buildOrderResponse, getOrderForStatuses, type DemoScenarioId } from '@buyer-portal/shared';
 import App from '../App';
+import { OrderDetails, OrderSummaryAside } from '../components/OrderSummaryAside';
+import { Positions } from '../components/Positions';
 
 vi.hoisted(() => {
   vi.stubEnv('VITE_API_URL', '');
@@ -84,6 +86,32 @@ describe('Заявка покупателя', () => {
     expect(screen.getByText('Оплатите счёт')).toBeVisible();
   });
 
+  it.each(['ready', 'fulfillment'] as const)('учитывает уже оплаченные позиции в остатке (%s)', stage => {
+    const order = buildOrderResponse(getOrderForStatuses(stage, 'partially_paid'));
+    render(<OrderSummaryAside order={order} pdfUrl={order.invoice.url} onPreview={vi.fn()} />);
+    const summary = screen.getByRole('region', { name: 'Осталось к оплате' });
+    expect(within(summary).getByText('5 800 ₽')).toBeVisible();
+    expect(summary).toHaveTextContent('Всего по заявке 137 586,00 ₽');
+  });
+
+  it('не предлагает оплату до выставления итогового счёта', () => {
+    const order = buildOrderResponse(getOrderForStatuses('ready', 'not_invoiced'));
+    render(<OrderSummaryAside order={order} pdfUrl={order.invoice.url} onPreview={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Итого по заявке' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Посмотреть счёт' })).toBeDisabled();
+  });
+
+  it('при отсрочке не привязывает сроки партий и отдельных товаров к оплате', () => {
+    const order = buildOrderResponse(getOrderForStatuses('fulfillment', 'unpaid'));
+    render(<>
+      <OrderDetails order={order} activeGroup={null} onGroup={vi.fn()} />
+      <Positions items={order.items} totals={order.totals} />
+    </>);
+    expect(document.body).toHaveTextContent('с отсрочкой платежа');
+    expect(document.body).toHaveTextContent('2–3 рабочих дня');
+    expect(document.body).not.toHaveTextContent('после оплаты');
+  });
+
   it('до выставления счёта отключает действия с PDF, сброс возвращает исходную заявку', () => {
     render(<App />);
     selectScenario('received_not_invoiced');
@@ -125,6 +153,17 @@ describe('Заявка покупателя', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
     expect(search).toHaveValue('');
     expect(positions()).toHaveLength(10);
+  });
+
+  it('после очистки возвращает фокус в поиск', () => {
+    render(<App />);
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'DEMO-009' } });
+    const clear = screen.getByRole('button', { name: 'Очистить поиск' });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('');
   });
 
   it('показывает PDF и таблицу счёта, при закрытии восстанавливает прокрутку', () => {

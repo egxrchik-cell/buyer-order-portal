@@ -25,8 +25,12 @@ function PendingNote({ order }: { order: OrderResponse }) {
 
 export function OrderSummaryAside({ order, pdfUrl, onPreview }: SummaryProps) {
   const { totals, paymentStatus, invoice } = order;
+  const showBalance = !totals.isPreliminary && paymentStatus === 'partially_paid';
+  const amount = totals.matchedTotalKopecks - (showBalance ? order.paidAmountKopecks : 0);
   const title = totals.matchedCount === 0 ? 'Итог рассчитывается'
     : totals.isPreliminary ? 'Предварительный итог'
+    : !invoice.available ? 'Итого по заявке'
+    : showBalance ? 'Осталось к оплате'
     : paymentStatus === 'paid' ? 'Оплачено по заявке' : 'Итого к оплате';
   const invoiceStatus = !invoice.available ? 'Готовится' : invoice.isPreliminary ? 'Предварительный' : 'Финальный';
   return (
@@ -34,8 +38,9 @@ export function OrderSummaryAside({ order, pdfUrl, onPreview }: SummaryProps) {
       <h2 id="summary-title" className="text-sm font-medium text-slate-600">{title}</h2>
       {totals.matchedCount > 0 ? (
         <>
-          <p className="mt-1 text-3xl font-semibold tracking-tight">{formatRubles(totals.matchedTotalKopecks)}</p>
+          <p className="mt-1 text-3xl font-semibold tracking-tight">{formatRubles(amount)}</p>
           <p className="mt-1 text-xs leading-[18px] text-slate-500">
+            {showBalance && 'Всего по заявке '}
             {formatRubles(totals.matchedTotalKopecks, { showKopecks: true })} · {totals.matchedCount} из {totals.totalCount} позиций · без отдельного НДС
           </p>
         </>
@@ -49,8 +54,7 @@ export function OrderSummaryAside({ order, pdfUrl, onPreview }: SummaryProps) {
           <span className={`badge ${!invoice.available ? 'badge-neutral' : invoice.isPreliminary ? 'badge-warning' : 'badge-info'}`}>{invoiceStatus}</span>
         </div>
         <p className="mt-1.5 text-xs leading-[18px] text-slate-500">
-          {!invoice.available ? 'Счёт будет сформирован после подбора позиций.'
-            : invoice.isPreliminary ? 'Учебный счёт · не для реальных платежей' : invoice.note}
+          {invoice.available ? invoice.note : 'Счёт готовится. Дождитесь его выставления.'}
         </p>
         <div className="mt-4 grid gap-2">
           <InvoiceDownload order={order} pdfUrl={pdfUrl} />
@@ -96,7 +100,9 @@ export function OrderDetails({ order, activeGroup, onGroup }: DetailsProps) {
           ))}
         </div>
         <p className="border-t border-slate-200 pt-3 text-xs leading-[18px] text-slate-500">
-          Позиции отгружаются по мере готовности партий после оплаты.
+          {order.processingStatus === 'fulfillment' && order.paymentStatus !== 'paid'
+            ? 'Отгружаем партии с отсрочкой платежа.'
+            : 'Позиции отгружаются по мере готовности партий после оплаты.'}
         </p>
       </section>
       <section className="card p-4 sm:p-5" aria-labelledby="payer-title">

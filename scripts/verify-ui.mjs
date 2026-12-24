@@ -7,15 +7,16 @@ import { chromium } from 'playwright-core';
 
 const report = { checks: [], screenshots: [], warnings: [], errors: [] };
 const normalize = text => text.replace(/\s+/gu, ' ').trim();
+const money = value => (value / 100).toFixed(2).replace('.', ',') + '₽';
 
 function findChrome() {
   const paths = process.platform === 'win32'
-    ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA,
-        'C:\\Program Files', 'C:\\Program Files (x86)'].filter(Boolean)
+    ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
     : [];
   const candidates = [
     process.env.CHROME_PATH,
     ...paths.map(root => join(root, 'Google/Chrome/Application/chrome.exe')),
+    ...paths.map(root => join(root, 'Chromium/Application/chrome.exe')),
     ...paths.map(root => join(root, 'Microsoft/Edge/Application/msedge.exe')),
     '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
   ];
@@ -25,6 +26,7 @@ function findChrome() {
 }
 
 function trackErrors(page, device) {
+  const cancelledLoads = new Set();
   function record(url, problem) {
     const externalFont = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//i.test(url);
     const list = externalFont ? report.warnings : report.errors;
@@ -32,15 +34,30 @@ function trackErrors(page, device) {
   }
   page.on('console', message => {
     if (message.type() === 'error') record(message.location().url, message.text());
+    if (message.type() === 'warning') report.warnings.push(device + ' · ' + message.text());
   });
   page.on('pageerror', error => record('', error.message));
   page.on('response', response => {
     if (response.status() >= 400) record(response.url(), 'HTTP ' + response.status());
   });
   page.on('requestfailed', request => {
+    // StrictMode повторяет GET, а Chrome отменяет навигацию при скачивании вложения.
+    // Снимаем ошибку только после завершения повторного GET или события download.
+    if (request.method() === 'GET' && request.failure()?.errorText === 'net::ERR_ABORTED' &&
+        (request.url().endsWith('/api/orders/853933') || (request.isNavigationRequest() && request.url().endsWith('.pdf')))) {
+      cancelledLoads.add(request.url());
+      return;
+    }
     // Встроенный просмотрщик PDF также открывает служебные chrome-extension:// URL.
     if (/^https?:/.test(request.url())) record(request.url(), request.failure()?.errorText || 'Сбой сети');
   });
+  page.on('requestfinished', request => {
+    if (request.method() === 'GET') cancelledLoads.delete(request.url());
+  });
+  page.on('download', file => cancelledLoads.delete(file.url()));
+  return () => {
+    for (const url of cancelledLoads) record(url, 'Загрузка прервана');
+  };
 }
 
 async function checkWidth(page, label) {
@@ -74,20 +91,31 @@ async function checkDefault(page) {
 async function checkItems(page) {
   const original = JSON.parse(await readFile(new URL('../client/public/materials/order.json', import.meta.url), 'utf8'));
   const details = normalize(await page.getByRole('region', { name: 'Реквизиты плательщика' }).innerText());
-  assert(details.includes('ООО Учебный покупатель') && details.includes('0000000000'), 'Реквизиты плательщика');
+  const { name, inn, kpp, address, email, note } = original.payer;
+  for (const value of [name, 'ИНН ' + inn, 'КПП ' + kpp, address, email, note]) {
+    assert(details.includes(value), 'Нет реквизита — ' + value);
+  }
   const rows = page.getByRole('table', { name: 'Состав заявки' }).locator('tbody tr');
   assert.equal(await rows.count(), 10, 'Количество позиций');
-  for (const { id, clientName } of original.items) {
-    const row = normalize(await rows.nth(id - 1).innerText());
+  for (const item of original.items) {
+    const { id, clientName, quantity, unit, supplierName, supplierSku, shippingEta } = item;
+    const cells = (await rows.nth(id - 1).locator('td').allInnerTexts()).map(normalize);
+    const row = cells.join(' ');
+    assert.equal(cells[0], String(id));
     assert(row.includes(normalize(clientName)), 'Нет названия — ' + clientName);
-    if (id === 10) {
+    assert.equal(cells[2], quantity + ' ' + unit);
+    if (item.status === 'pending') {
       assert.match(row, /Ожидает подбора/);
       assert.doesNotMatch(row, /(?:^|[^\d,])0(?:,00)?\s*₽/);
+      assert.deepEqual(cells.slice(3), ['После подбора', 'Не в итоге', 'Уточняется']);
     } else {
-      assert(row.includes('DEMO-00' + id), 'Не найден SKU в позиции №' + id);
+      assert(row.includes(supplierName) && row.includes(supplierSku), 'Предложение поставщика №' + id);
+      assert.equal(cells[3].replaceAll(' ', ''), money(item.unitPriceKopecks));
+      assert.equal(cells[4].replaceAll(' ', ''), money(item.lineTotalKopecks));
+      assert.equal(cells[5].replace('–', '-').replace('раб.', 'рабочих'), shippingEta);
     }
   }
-  report.checks.push('Реквизиты, 10 названий, 9 SKU, позиция №10 без нулевой цены');
+  report.checks.push('Реквизиты, 10 позиций, предложения, цены, суммы, сроки, №10 без нулевой цены');
 }
 
 async function checkPdf(page, link) {
@@ -99,7 +127,12 @@ async function checkPdf(page, link) {
   const bytes = await response.body();
   assert.equal(bytes.length, 79481, 'Размер PDF');
   assert.equal(bytes.subarray(0, 5).toString('utf8'), '%PDF-', 'Сигнатура PDF');
-  report.checks.push('Счёт · HTTP 200, PDF, 79 481 байт, %PDF-');
+  const original = await readFile(new URL('../client/public/materials/invoice-demo.pdf', import.meta.url));
+  assert(bytes.equals(original), 'Ответ сервера отличается от исходного PDF');
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  assert.equal(download.suggestedFilename(), 'invoice-demo.pdf');
+  assert((await readFile(await download.path())).equals(original), 'Скачанный файл отличается от исходного PDF');
+  report.checks.push('Счёт · HTTP 200, скачан кнопкой, все 79 481 байт совпали');
 }
 
 async function desktop(page) {
@@ -144,11 +177,15 @@ async function desktop(page) {
     button('Посмотреть счёт').click(),
   ]);
   await dialog.getByRole('button', { name: 'Закрыть', exact: true }).waitFor();
+  assert.equal(await dialog.getAttribute('aria-modal'), 'true');
   await page.waitForLoadState('networkidle');
   await screenshot(page, '04-desktop-invoice-modal', false);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  report.checks.push('Сброс, предпросмотр счёта, кнопка «Закрыть» и Escape');
+  await button('Модель статусов').first().click();
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  report.checks.push('Сброс, предпросмотр счёта, модель статусов, кнопка «Закрыть» и Escape');
 }
 
 async function mobile(page) {
@@ -162,6 +199,8 @@ async function mobile(page) {
   await expectTotal(page, '137 586');
   await checkWidth(page, 'Телефон · ready_unpaid');
   await screenshot(page, '06-mobile-ready');
+  await page.getByRole('button', { name: 'Сброс', exact: true }).click();
+  await checkDefault(page);
 }
 
 async function run(browser, options, verify) {
@@ -169,9 +208,10 @@ async function run(browser, options, verify) {
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
-    trackErrors(page, verify.name);
+    const checkLoads = trackErrors(page, verify.name);
     await page.goto(report.url, { timeout: 30000, waitUntil: 'domcontentloaded' });
     await verify(page);
+    checkLoads();
   } finally {
     await context.close();
   }

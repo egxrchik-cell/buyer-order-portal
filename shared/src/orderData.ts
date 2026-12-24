@@ -171,7 +171,7 @@ const simulatedTee: OrderItem = {
   isDemoSimulated: true,
 };
 
-function itemsForStage(stage: ProcessingStatus): OrderItem[] {
+function itemsForStage(stage: ProcessingStatus, payment: PaymentStatus): OrderItem[] {
   return BASE_ORDER.items.map(item => {
     if (stage === 'received' || (stage === 'matching' && item.id > 5)) {
       return {
@@ -181,8 +181,11 @@ function itemsForStage(stage: ProcessingStatus): OrderItem[] {
         pendingReason: stage === 'received' ? 'Заявка на проверке' : 'Ищем товар у поставщика',
       };
     }
-    if (item.id === 10 && stage !== 'partial_offer') return { ...simulatedTee };
-    return { ...item };
+    const offer = item.id === 10 && stage !== 'partial_offer' ? simulatedTee : item;
+    if (stage === 'fulfillment' && payment !== 'paid' && offer.shippingEta) {
+      return { ...offer, shippingEta: offer.shippingEta.replace(' после оплаты', '') };
+    }
+    return { ...offer };
   });
 }
 
@@ -235,14 +238,16 @@ function history(stage: ProcessingStatus, payment: PaymentStatus): OrderEvent[] 
 function createOrder(
   processingStatus: ProcessingStatus, paymentStatus: PaymentStatus, scenarioId: DemoScenarioId | null,
 ): Order {
-  const items = itemsForStage(processingStatus);
+  const items = itemsForStage(processingStatus, paymentStatus);
   const totals = calculateOrderTotals(items);
   const invoice = {
     ...BASE_ORDER.invoice,
     available: paymentStatus !== 'not_invoiced',
     isPreliminary: totals.isPreliminary,
   };
-  if (!totals.isPreliminary) {
+  if (totals.isPreliminary && paymentStatus === 'partially_paid') {
+    invoice.note = 'Учебный PDF составлен до поступления оплаты. Повторно платить не нужно.';
+  } else if (!totals.isPreliminary) {
     invoice.note = 'Итоговый счёт смоделирован. Учебный PDF содержит только девять исходных позиций. Не для оплаты.';
   }
   const archived = processingStatus === 'completed';
@@ -324,6 +329,8 @@ export function buildOrderResponse(
   const paymentMeta = { ...PAYMENT_META[order.paymentStatus] };
   if (order.processingStatus === 'ready' && order.paymentStatus === 'unpaid') {
     paymentMeta.label = 'Ожидает оплаты';
+  } else if (order.processingStatus === 'ready' && order.paymentStatus === 'partially_paid') {
+    paymentMeta.description = 'Платёж за девять позиций учтён. Осталось оплатить десятую.';
   }
   return {
     ...order,

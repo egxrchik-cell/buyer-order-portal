@@ -133,7 +133,8 @@ export function getBuyerAction(
     return {
       required: false, tone: 'success',
       title: processingStatus === 'completed' ? 'Заказ выполнен и оплачен' : 'Оплата получена',
-      description: step.whatHappensNow, nextStep: step.buyerHint,
+      description: step.whatHappensNow,
+      nextStep: processingStatus === 'ready' ? step.whatsNext : step.buyerHint,
     };
   }
   const deferred = processingStatus === 'fulfillment';

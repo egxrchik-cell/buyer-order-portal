@@ -16,7 +16,8 @@ function InvoiceTable({ order }: { order: OrderResponse }) {
   const { payer, items, totals, invoice } = order;
   const pending = items.filter(item => item.status === 'pending');
   return (
-    <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 text-sm sm:px-6">
+    <div tabIndex={0} role="region" aria-label="Состав счёта"
+      className="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 text-sm focus-visible:-outline-offset-2 sm:px-6">
       <dl className="mb-5 grid gap-3 sm:grid-cols-2 sm:gap-6">
         <div>
           <dt className="mb-1 text-xs text-slate-500">Поставщик</dt>

@@ -41,7 +41,8 @@ function Steps<T extends ProcessingStatus | PaymentStatus>({ steps, transitions 
 export function StatusGuideModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Модель статусов и переходы" onClose={onClose}>
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 text-sm sm:px-6">
+      <div tabIndex={0} role="region" aria-label="Описание статусов"
+        className="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 text-sm focus-visible:-outline-offset-2 sm:px-6">
         <p className="leading-relaxed text-slate-600">
           Обработка показывает, что происходит с товарами. Оплата отражает выставление счёта
           и поступление денег. Эти статусы меняются независимо.
