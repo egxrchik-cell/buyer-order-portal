@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-900: #0f172a;
+  --color-blue-50: #eff6ff;
+  --color-blue-200: #bfdbfe;
+  --color-blue-700: #1d4ed8;
+  --color-blue-800: #1e40af;
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-700: #047857;
+  --color-amber-50: #fffbeb;
+  --color-amber-200: #fde68a;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --breakpoint-wide: 73.75rem;
+}
+
+@layer base {
+  body {
+    @apply font-sans text-sm text-slate-900 tabular-nums antialiased;
+    background: #f6f7f9;
+  }
+  button:not(:disabled), select:not(:disabled), summary { cursor: pointer; }
+  button, a, select, input { touch-action: manipulation; }
+  button, a { transition: background-color .15s, color .15s, border-color .15s; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-blue-700; }
+  .lucide { stroke-width: 1.75; flex-shrink: 0; }
+  ::selection { @apply bg-blue-200 text-slate-900; }
+  input[type="search"]::-webkit-search-cancel-button { display: none; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+@layer components {
+  .shell { @apply mx-auto w-full max-w-[1360px] px-4 sm:px-6 lg:px-8; }
+  .card {
+    @apply min-w-0 rounded-xl border border-slate-200 bg-white;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  }
+  .section-title {
+    @apply flex items-center gap-2.5 text-[17px] leading-6 font-semibold tracking-[-.02em];
+  }
+  .section-title > .lucide { @apply text-blue-700; }
+  .button {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200
+      bg-white px-3.5 py-2 text-sm leading-5 font-medium text-slate-700 shadow-xs
+      hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100;
+  }
+  .button-primary {
+    @apply border-blue-700 bg-blue-700 text-white hover:border-blue-800 hover:bg-blue-800 active:bg-blue-900;
+  }
+  .button:disabled {
+    @apply cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500 shadow-none;
+  }
+  .icon-button {
+    @apply inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700;
+  }
+  .badge {
+    @apply inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs leading-4 font-medium;
+  }
+  .badge-neutral { @apply border-slate-200 bg-slate-100 text-slate-600; }
+  .badge-warning { @apply border-amber-200 bg-amber-50 text-amber-800; }
+  .badge-success { @apply border-emerald-200 bg-emerald-50 text-emerald-700; }
+  .badge-info { @apply border-blue-200 bg-blue-50 text-blue-700; }
+}
